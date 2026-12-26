@@ -1,13 +1,177 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GameZone Cartoon Arcade</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
-<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script></head>
-<body><header><a class="logo" href="/">🎮 GameZone <span>ARENA</span></a><nav><a href="#arcade">Games</a><a href="#lobby">Multiplayer</a><a href="#how">How to play</a></nav><div class="pill">🟢 ARCADE OPEN</div></header>
-<main><section class="hero"><div><div class="eyebrow">✨ YOUR CARTOON ARCADE</div><h1>PLAY BIG.<br><em>HAVE FUN!</em></h1><p>Pick a mini-game, beat your best score, or invite a friend for a real-time duel.</p><a class="cta" href="#arcade">LET'S PLAY <b>➜</b></a></div><div class="hero-art"><div class="planet">🪐</div><div class="mascot">🦊</div><div class="star s1">⭐</div><div class="star s2">⚡</div><div class="speech">READY<br>PLAYER!</div></div></section>
-<section class="stats"><div>🎯 <b>25</b><small>MINI GAMES</small></div><div>🏆 <b id="best">0</b><small>BEST SCORE</small></div><div>🪙 <b id="coins">0</b><small>COINS EARNED</small></div><div>⭐ <b id="xp">0</b><small>YOUR XP</small></div></section>
-<section id="lobby" class="panel"><div class="section-head"><div><label>PLAY TOGETHER</label><h2>🤝 Multiplayer Lobby</h2></div><span class="live">● LIVE ROOM</span></div><div class="lobby-grid"><div class="lobby-card"><h3>🚀 Create a room</h3><p>Make a private room and share its 6-digit code.</p><input id="playerName" maxlength="16" placeholder="Your player name"><button onclick="createRoom()">Create room</button></div><div class="lobby-card"><h3>🔑 Join a room</h3><p>Enter the code your friend shared with you.</p><input id="joinCode" maxlength="6" placeholder="6-digit room code"><button class="purple" onclick="joinRoom()">Join room</button></div></div><div id="roomInfo" class="room-info hidden"></div></section>
-<section id="arcade"><div class="section-head"><div><label>CHOOSE YOUR ADVENTURE</label><h2>🕹️ Arcade Collection</h2></div><div class="filters"><button class="filter active" onclick="filterGames('All',this)">All</button><button class="filter" onclick="filterGames('Strategy',this)">Strategy</button><button class="filter" onclick="filterGames('Puzzle',this)">Puzzle</button><button class="filter" onclick="filterGames('Arcade',this)">Arcade</button><button class="filter" onclick="filterGames('Brain',this)">Brain</button></div></div><div class="games">{% for g in games %}<button class="game-card" data-cat="{{g[2]}}" onclick="openGame('{{g[0]}}','{{g[1]}}')"><span class="game-emoji" id="emoji-{{g[0]}}"></span><span class="game-name">{{g[1]}}</span><small>{{g[3]}}</small><b>PLAY NOW ↗</b></button>{% endfor %}</div></section>
-<section id="how" class="how"><h2>How to play</h2><p><b>Solo:</b> choose any game card and follow the on-screen instructions. <b>With a friend:</b> create a room, share its code, then choose Tic Tac Toe or Rock Paper Scissors for real-time multiplayer.</p></section></main>
-<div id="gameModal" class="modal hidden"><div class="game-window"><button class="close" onclick="closeGame()">✕</button><div class="game-top"><span>🎮 GAME TIME</span><span id="gameScore">⭐ 0 XP</span></div><h2 id="gameTitle">Game</h2><div id="gameArea"></div></div></div>
-<div id="toast"></div><footer>GameZone ARENA · Play fair, have fun · Room data clears when players leave.</footer>
-<script>window.GAMES={{ games|tojson }};</script><script src="{{ url_for('static',filename='app.js') }}"></script></body></html>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GameZone Multiplayer Arena</title>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:linear-gradient(135deg,#171044,#30206b,#111a42);color:white;padding:20px}
+h1{text-align:center;color:#ffe66d;font-size:34px}
+.panel{max-width:850px;margin:20px auto;background:#ffffff15;padding:22px;border-radius:20px;border:1px solid #ffffff30}
+input{padding:13px;border-radius:10px;border:0;margin:5px;max-width:100%}
+button{padding:12px 17px;margin:5px;border:0;border-radius:12px;background:#ffcf4a;color:#24134d;font-weight:bold;cursor:pointer}
+button:hover{transform:scale(1.04)}
+.games{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.game{background:#ffffff18;padding:16px;border-radius:15px;text-align:center}
+.game h3{margin:8px}
+#playArea{text-align:center;min-height:200px}
+.board{display:grid;grid-template-columns:repeat(3,85px);justify-content:center;gap:7px}
+.cell{height:85px;font-size:32px;background:white;color:#21134e}
+.cards{display:grid;grid-template-columns:repeat(4,65px);gap:8px;justify-content:center}
+.card{height:65px;font-size:27px;background:#fff;color:#21134e}
+small{color:#ddd}
+</style>
+</head>
+<body>
+
+<h1>🎮 GameZone ARENA</h1>
+
+<div class="panel">
+<h2>👥 Multiplayer Room</h2>
+<input id="playerName" placeholder="Your name">
+<button onclick="createRoom()">Create Room</button>
+<br>
+<input id="roomCode" placeholder="6-digit room code">
+<button onclick="joinRoom()">Join Room</button>
+<h2 id="roomInfo">Create or join a room</h2>
+<p id="players"></p>
+<p id="status"></p>
+</div>
+
+<div class="panel">
+<h2>🕹️ Choose Your Game</h2>
+<div class="games" id="games"></div>
+</div>
+
+<div class="panel">
+<h2>🏆 Scoreboard</h2>
+<h3 id="score">Player 1: 0 | Player 2: 0</h3>
+<div id="playArea">Join a room and select a game.</div>
+</div>
+
+<script>
+const socket = io();
+let code = "";
+let myIndex = -1;
+let room = null;
+
+const games = [
+["tic-tac-toe","⭕","Tic Tac Toe"],
+["rps","✊","Rock Paper Scissors"],
+["scramble","🔤","Word Scramble"],
+["word-guess","🕵️","Word Guess"],
+["memory","🃏","Memory Match"],
+["dice","🎲","Dice Duel"]
+];
+
+document.getElementById("games").innerHTML = games.map(g =>
+`<div class="game">
+<h2>${g[1]}</h2><h3>${g[2]}</h3>
+<button onclick="startGame('${g[0]}')">PLAY NOW ↗</button>
+</div>`).join("");
+
+function name(){
+return document.getElementById("playerName").value.trim() || "Player";
+}
+
+function createRoom(){
+socket.emit("create_room",{name:name()});
+}
+
+function joinRoom(){
+code=document.getElementById("roomCode").value.trim();
+socket.emit("join_room",{code,name:name()});
+}
+
+socket.on("room_created",d=>{
+code=d.code;
+document.getElementById("roomCode").value=code;
+document.getElementById("roomInfo").innerText="Room Code: "+code;
+});
+
+socket.on("room_joined",d=>{
+code=d.code;
+document.getElementById("roomInfo").innerText="Joined Room: "+code;
+});
+
+socket.on("room_update",d=>{
+room=d;
+document.getElementById("roomInfo").innerText="Room Code: "+d.code;
+document.getElementById("players").innerText=
+d.players.map((p,i)=>`${i+1}. ${p.name}`).join("  VS  ");
+document.getElementById("status").innerText=d.message;
+document.getElementById("score").innerText=
+`Player 1: ${d.scores[0]} | Player 2: ${d.scores[1]}`;
+myIndex=d.players.findIndex(p=>p.sid===socket.id);
+renderGame();
+});
+
+socket.on("error_message",msg=>alert(msg));
+
+function startGame(game){
+if(!code){alert("First create or join a room!");return;}
+socket.emit("start_game",{code,game});
+}
+
+function action(value){
+socket.emit("game_action",{code,action:value});
+}
+
+function renderGame(){
+if(!room || !room.game || !room.state)return;
+
+const s=room.state;
+const area=document.getElementById("playArea");
+let html="";
+
+if(room.game==="tic-tac-toe"){
+html="<h2>Tic Tac Toe</h2><div class='board'>";
+s.board.forEach((v,i)=>{
+html+=`<button class="cell" onclick="action(${i})">${v||" "}</button>`;
+});
+html+="</div><p>"+(s.over?"Round finished":("Turn: Player "+(s.turn+1)))+"</p>";
+}
+
+if(room.game==="rps"){
+html="<h2>Rock Paper Scissors</h2>";
+html+="<p>Choose your move:</p>";
+["rock","paper","scissors"].forEach(x=>{
+html+=`<button onclick="action('${x}')">${x.toUpperCase()}</button>`;
+});
+}
+
+if(room.game==="scramble"){
+html+=`<h2>Unscramble the word</h2><h1>${s.question}</h1>`;
+html+=`<input id="answer" placeholder="Your answer"><button onclick="action(document.getElementById('answer').value)">Submit</button>`;
+}
+
+if(room.game==="word-guess"){
+html+=`<h2>🕵️ Guess the hidden word</h2>`;
+html+=`<p>Word length: ${s.word.length} letters</p>`;
+html+=`<input id="answer" placeholder="Enter hidden word"><button onclick="action(document.getElementById('answer').value)">Guess</button>`;
+}
+
+if(room.game==="memory"){
+html+="<h2>🃏 Memory Match</h2><div class='cards'>";
+s.deck.forEach((v,i)=>{
+const shown=s.matched.includes(i)||s.selected.includes(i);
+html+=`<button class="card" onclick="action(${i})">${shown?v:"❔"}</button>`;
+});
+html+="</div><p>Matched pairs: "+(s.matched.length/2)+"</p>";
+}
+
+if(room.game==="dice"){
+html+="<h2>🎲 Dice Duel</h2>";
+html+="<p>Roll the dice and beat your opponent!</p>";
+html+=`<button onclick="action('roll')">🎲 ROLL DICE</button>`;
+html+=`<p>Player 1: ${s.rolls[0]??"Waiting"} | Player 2: ${s.rolls[1]??"Waiting"}</p>`;
+}
+
+area.innerHTML=html;
+}
+</script>
+</body>
+</html>
